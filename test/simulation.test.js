@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BEAM_REACH, beamBrightness, createSim, GUIDING_LIGHTS, hatchingStart, pickRider, setMode, setupPose, SETUP_STEPS, stakeWalk, stepWorld, strokePush, timeline } from '../src/simulation.js';
+import { BEAM_REACH, beamBrightness, createSim, GUIDING_LIGHTS, hatchingStart, malletLift, pickRider, setMode, setupPose, SETUP_STEPS, stakeDepth, stakeWalk, stepWorld, strokePush, timeline } from '../src/simulation.js';
 import { sandHeight, shoreZ, tunnelBend, tunnelFloorHeight } from '../src/terrain.js';
 
 const TIMING = { setupStepSeconds: [7, 8, 8, 10, 10, 14, 6], sunsetSeconds: 14 };
@@ -219,16 +219,16 @@ test('volunteers keep walking away during the sunset', () => {
 
 test('a line of dunes stands between the beach and the houses', () => {
   for (const x of [-86, -40, -17, 6, 29, 77]) {
-    const heights = Array.from({ length: 40 }, (_, i) => sandHeight(x, 70 + i));
+    const heights = Array.from({ length: 40 }, (_, i) => sandHeight(x, 38 + i));
     const crest = Math.max(...heights);
-    assert.ok(crest - sandHeight(x, shoreZ(x) + 45) > 4, `x ${x} rises from the beach`);
-    assert.ok(crest - sandHeight(x, 110) > 1, `x ${x} falls toward the houses`);
+    assert.ok(crest - sandHeight(x, shoreZ(x) + 20) > 4, `x ${x} rises from the beach`);
+    assert.ok(crest - sandHeight(x, 78) > 1, `x ${x} falls toward the houses`);
   }
 });
 
 test('the dunes leave the tunnel and the lost hatchlings path alone', () => {
   const noDune = (z) => 2.6 + 0.05 * (z - 2.52 - 18);
-  assert.ok(Math.abs(sandHeight(0, 54) - noDune(54)) < 0.5);
+  assert.ok(Math.abs(sandHeight(0, 31) - noDune(31)) < 0.5);
 });
 
 const assertAnimalsClear = (sim, testEnv) => {
@@ -345,4 +345,19 @@ test('as one lamp disappears, the next one ahead is still bright, until the last
       assert.ok(brightest > 0.5, `s ${s}: only ${brightest.toFixed(2)} at z ${z.toFixed(1)}`);
     }
   });
+});
+
+test('each hammer stop has three strikes: a slow lift, then a fast hit that drives the stake down a step', () => {
+  const swings = Array.from({ length: 1001 }, (_, i) => i / 1000);
+  const lifts = swings.map(malletLift);
+  assert.equal(malletLift(0.1), 0, 'still kneeling');
+  assert.equal(malletLift(0.95), 0, 'getting up');
+  const tops = lifts.filter((lift, i) => i > 0 && i < lifts.length - 1 && lift > lifts[i - 1] && lift >= lifts[i + 1]);
+  assert.equal(tops.length, 3);
+  const rising = lifts.filter((lift, i) => i > 0 && lift > lifts[i - 1]).length;
+  const falling = lifts.filter((lift, i) => i > 0 && lift < lifts[i - 1]).length;
+  assert.ok(rising > falling * 1.5, 'the lift takes longer than the hit');
+  const depths = swings.map(stakeDepth);
+  assert.deepEqual([...new Set(depths)], [0, 1 / 3, 2 / 3, 1]);
+  assert.ok(depths.every((depth, i) => i === 0 || depth >= depths[i - 1]));
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { QUALITY, pickQuality } from '../src/config.js';
-import { TOUCH_BUTTONS, fovForAspect, lookAfterDrag, nextPixelRatio, stickInput } from '../src/touch.js';
+import { TOUCH_BUTTONS, fovForAspect, fullscreenApi, lookAfterDrag, nextPixelRatio, stickInput } from '../src/touch.js';
 
 test('stick does nothing inside the deadzone', () => {
   assert.deepEqual(stickInput(2, -2, 48), { forward: 0, strafe: 0, run: false });
@@ -50,4 +50,23 @@ test('headsets, touch screens and desktops each get their own quality', () => {
 test('every touch button has a label and a distinct key', () => {
   assert.equal(new Set(TOUCH_BUTTONS.map(([code]) => code)).size, TOUCH_BUTTONS.length);
   assert.ok(TOUCH_BUTTONS.every(([, label]) => label.length > 0));
+});
+
+test('fullscreen is unavailable when the browser has no fullscreen calls', () => {
+  assert.equal(fullscreenApi({ documentElement: {} }), null);
+});
+
+test('fullscreen toggles with the webkit calls and reports its state', () => {
+  const calls = [];
+  const doc = {
+    webkitFullscreenElement: null,
+    documentElement: { webkitRequestFullscreen() { calls.push('enter'); doc.webkitFullscreenElement = this; } },
+    webkitExitFullscreen() { calls.push('exit'); doc.webkitFullscreenElement = null; },
+  };
+  const api = fullscreenApi(doc);
+  assert.equal(api.isOn(), false);
+  api.toggle();
+  assert.equal(api.isOn(), true);
+  api.toggle();
+  assert.deepEqual(calls, ['enter', 'exit']);
 });

@@ -74,6 +74,20 @@
   #buttons button:active { background: rgba(255, 200, 97, 0.55); }
   #buttons button.active { color: #10202c; background: #ffc861; }
   body.touch #speed { display: grid; place-content: center; text-align: center; font-weight: 500; font-size: 12px; }
+  body.touch #top { right: calc(max(10px, env(safe-area-inset-right)) + 96px); }
+  #view {
+    position: fixed; z-index: 4; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right));
+    display: flex; flex-direction: column; gap: 6px; width: 88px;
+  }
+  #view button {
+    min-height: 40px; padding: 0 4px; border-radius: 10px; font: 600 12px system-ui, sans-serif; color: #fff;
+    background: rgba(6, 18, 28, 0.68); border: 1px solid rgba(255, 255, 255, 0.28);
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  body.bare #top, body.bare #buttons { display: none; }
+  body.bare #stick { opacity: 0.35; }
+  body.bare #view button { background: rgba(6, 18, 28, 0.3); }
+  body.bare #view #fullscreen { display: none; }
   @media (orientation: landscape) {
     body.touch #top { left: calc(max(10px, env(safe-area-inset-left)) + 252px); }
     body.touch #score { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }

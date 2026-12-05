@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BEACH_MODELS } from './beachplan.js';
 
 const loader = new GLTFLoader();
 const load = (name) => loader.loadAsync(`assets/models/${name}.glb`);
@@ -32,6 +33,14 @@ const mergedUnitLength = (scene) => {
 };
 
 export const loadModels = async () => {
-  const [turtle, gull, raccoon, person] = await Promise.all(['turtle-backup', 'gull-backup', 'raccoon', 'person'].map(load));
-  return { turtle: mergedUnitLength(turtle.scene), gull, raccoon, person };
+  const names = ['turtle-backup', 'gull-backup', 'raccoon', 'volunteer-clips', 'volunteer-clips-2', 'volunteer-male', 'hair-parted', 'volunteer-female', 'hair-buns'];
+  const [turtle, gull, raccoon, clips, moreClips, male, parted, female, buns] = await Promise.all(names.map(load));
+  const beach = await Promise.all(BEACH_MODELS.map((name) => loader.loadAsync(`assets/models/beach/${name}.glb`)));
+  return {
+    turtle: mergedUnitLength(turtle.scene), gull, raccoon,
+    // Quaternius's base characters and animation library share one skeleton, so the clips play on both volunteers.
+    volunteerClips: [...clips.animations, ...moreClips.animations],
+    volunteers: [{ body: male, hair: parted }, { body: female, hair: buns }],
+    beach: Object.fromEntries(BEACH_MODELS.map((name, i) => [name, beach[i]])),
+  };
 };

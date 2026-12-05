@@ -40,7 +40,40 @@ export const fovForAspect = (aspect, landscapeFov = 65) => {
 export const nextPixelRatio = (current, averageFrameSeconds) =>
   (averageFrameSeconds > SLOW_FRAME_SECONDS ? Math.max(LOWEST_PIXEL_RATIO, current * PIXEL_RATIO_STEP) : current);
 
-const trackDrag = (element, { onStart, onMove, onEnd }) => {
+// Pure: wraps the standard and webkit fullscreen calls, or returns null when the browser has neither (iPhone Safari).
+export const fullscreenApi = (doc) => {
+  const root = doc.documentElement;
+  const request = root.requestFullscreen ?? root.webkitRequestFullscreen;
+  const exit = doc.exitFullscreen ?? doc.webkitExitFullscreen;
+  if (!request || !exit) return null;
+  return {
+    isOn: () => Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement),
+    toggle: () => (doc.fullscreenElement ?? doc.webkitFullscreenElement ? exit.call(doc) : request.call(root)),
+    events: ['fullscreenchange', 'webkitfullscreenchange'],
+  };
+};
+
+// Adds the corner buttons that make the page full screen and hide the on-screen controls.
+const createViewButtons = (root, doc) => {
+  const fullscreen = fullscreenApi(doc);
+  root.insertAdjacentHTML('beforeend', `
+    <div id="view">
+      ${fullscreen ? '<button type="button" id="fullscreen">Full screen</button>' : ''}
+      <button type="button" id="bare">Hide UI</button>
+    </div>`);
+  const bare = root.querySelector('#bare');
+  bare.addEventListener('click', () => {
+    const hidden = doc.body.classList.toggle('bare');
+    bare.textContent = hidden ? 'Show UI' : 'Hide UI';
+  });
+  if (!fullscreen) return;
+  const button = root.querySelector('#fullscreen');
+  const show = () => { button.textContent = fullscreen.isOn() ? 'Exit full' : 'Full screen'; };
+  button.addEventListener('click', () => Promise.resolve(fullscreen.toggle()).catch(() => {}));
+  fullscreen.events.forEach((name) => doc.addEventListener(name, show));
+};
+
+const trackDrag =(element, { onStart, onMove, onEnd }) => {
   let id = null;
   const finish = (event) => {
     if (event.pointerId !== id) return;
@@ -65,6 +98,7 @@ export const createTouchControls = ({ root, surface, onButton }) => {
       ${TOUCH_BUTTONS.map(([code, label]) => `<button type="button" data-code="${code}">${label}</button>`).join('')}
       <span id="speed"></span>
     </div>`;
+  createViewButtons(root, root.ownerDocument);
   const stick = root.querySelector('#stick');
   const knob = root.querySelector('#knob');
   const buttons = new Map([...root.querySelectorAll('button')].map((button) => [button.dataset.code, button]));

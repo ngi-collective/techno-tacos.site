@@ -12,7 +12,7 @@ const STROKE_SECONDS = 0.95;
 const SWIM_STROKE_SECONDS = 0.5;
 const OPEN_OCEAN_SHARE = 0.15; // Share of hatchlings on the plain beach that still head for the water.
 const EXPOSED_CHANCE = 0.08; // Chance a hatchling leaving the tunnel mouth attracts a bird.
-const LOST_DISTANCE = 30;
+const LOST_DISTANCE = 7; // Lost hatchlings wander off toward the dunes, which start a few metres behind the nest.
 const STUCK_SECONDS = 2.5;
 const CARRY_SECONDS = 3;
 // Predator speeds and reach are at the big scale of 3, and shrink with the scene.
@@ -95,6 +95,25 @@ export const stakeWalk = (t) => {
   return { along: last + clamp01((t - clock) / ((1 - last) * walkShare)) * (1 - last), hammer: null, hammered: stops.length, swing: 0 };
 };
 
+// A hammer stop: kneel for the first share, strike STRIKES times, then get up.
+const STRIKES = 3;
+const STRIKE_START = 0.3;
+const STRIKE_END = 0.9;
+const WIND_UP = 0.7; // Share of each strike spent lifting the mallet. The rest is the fast hit.
+
+const strikeClock = (swing) => clamp01((swing - STRIKE_START) / (STRIKE_END - STRIKE_START)) * STRIKES;
+
+// Pure: 0 with the mallet on the stake, 1 at the top of the wind-up. A slow lift, then a fast fall.
+export const malletLift = (swing) => {
+  const clock = strikeClock(swing);
+  if (clock <= 0 || clock >= STRIKES) return 0;
+  const phase = clock - Math.floor(clock);
+  return phase < WIND_UP ? ease(phase / WIND_UP) : 1 - ((phase - WIND_UP) / (1 - WIND_UP)) ** 2;
+};
+
+// Pure: how far a stake has gone in, 0 to 1. It drops one step on each hit.
+export const stakeDepth = (swing) => Math.floor(strikeClock(swing)) / STRIKES;
+
 const rampUp = (units, from, to) => ease(clamp01((units - from) / (to - from)));
 
 // 0 outside a window, 1 in the middle of it, with eased edges.
@@ -146,7 +165,7 @@ export const setupPose = (units, { s, nest, frontZ, mouthZ, tunnelRadius, boxHei
   const hammering = inStakes && walk.hammer !== null;
 
   const oneFrames = [
-    { u: 0, x: -6, z: nest.z + 17 }, { u: 1, x: nest.x - 1.6 * s, z: nest.z + CARRY_GAP * s },
+    { u: 0, x: -6, z: nest.z + 7 }, { u: 1, x: nest.x - 1.6 * s, z: nest.z + CARRY_GAP * s },
     { u: 2, x: nest.x, z: nest.z + CARRY_GAP * s },
     { u: 2.25, x: nest.x, z: nest.z + 1.67 * s }, { u: 2.45, x: nest.x, z: nest.z + 1.67 * s },
     { u: 2.7, x: nest.x, z: nest.z + 0.95 * s }, { u: 3, x: nest.x, z: nest.z + 0.95 * s },
@@ -156,7 +175,7 @@ export const setupPose = (units, { s, nest, frontZ, mouthZ, tunnelRadius, boxHei
     { u: 4.5, x: nest.x + side, z: frontZ }, { u: 5, x: nest.x + side, z: frontZ },
   ];
   const twoFrames = [
-    { u: 0, x: -1, z: nest.z + 19 }, { u: 0.72, x: nest.x - 0.87 * s, z: nest.z + CARRY_GAP * s }, { u: 0.88, x: nest.x - 0.87 * s, z: nest.z - CARRY_GAP * s },
+    { u: 0, x: -1, z: nest.z + 7.5 }, { u: 0.72, x: nest.x - 0.87 * s, z: nest.z + CARRY_GAP * s }, { u: 0.88, x: nest.x - 0.87 * s, z: nest.z - CARRY_GAP * s },
     { u: 1, x: nest.x - 1.6 * s, z: nest.z - CARRY_GAP * s },
     { u: 2, x: nest.x, z: nest.z - CARRY_GAP * s }, { u: 3, x: nest.x, z: nest.z - CARRY_GAP * s },
     { u: 3.35, x: nest.x - side, z: firstCarryZ },
@@ -176,7 +195,7 @@ export const setupPose = (units, { s, nest, frontZ, mouthZ, tunnelRadius, boxHei
     if (carrying) return { x: nest.x + boxX, z: nest.z - CARRY_GAP * s, walking: carryWalking };
     if (units >= 4 && units < 5) return { x: nest.x + bend(mouthNow, length) - side, z: mouthNow - 0.1 * s, walking: true };
     if (inStakes) return { x: centerAt(alongZ(1 - walk.along)) - side, z: alongZ(1 - walk.along), walking: walk.hammer === null };
-    if (units >= 6) return keyframesAt([{ u: 6, x: centerAt(frontZ) - side, z: frontZ }, { u: 6.5, x: nest.x - s * 0.9, z: nest.z }, { u: 8, x: -6, z: nest.z + 30 }], units);
+    if (units >= 6) return keyframesAt([{ u: 6, x: centerAt(frontZ) - side, z: frontZ }, { u: 6.5, x: nest.x - s * 0.9, z: nest.z }, { u: 8, x: -6, z: nest.z + 8 }], units);
     return keyframesAt(twoFrames, units);
   };
 
@@ -220,19 +239,23 @@ export const setupPose = (units, { s, nest, frontZ, mouthZ, tunnelRadius, boxHei
   };
 
   const sharedBend = stepOneBend + tunnelBendAmount + toolBend;
-  const hammerBend = hammering ? 0.55 : 0;
+  // While hammering they kneel facing the stake, which is beside them on the tunnel's edge.
+  const towardStake = ({ z }) => ({ x: centerAt(z), z });
+  const swing = hammering ? walk.swing : 0;
+  const one = placeOne();
+  const two = placeTwo();
   const volunteers = [
     {
-      ...placeOne(), hands: oneHands(), face: oneFace(), hammering,
-      bend: sharedBend + bump(units, 2.25, 2.38, 2.45, 2.6) + hammerBend + (inStakes && !hammering ? 0.2 : 0),
+      ...one, hands: oneHands(), face: hammering ? towardStake(one) : oneFace(), hammering, swing, carrying,
+      bend: sharedBend + bump(units, 2.25, 2.38, 2.45, 2.6) + (inStakes && !hammering ? 0.2 : 0),
     },
     {
-      ...placeTwo(), hands: twoHands(), face: twoFace(), hammering,
-      bend: sharedBend + hammerBend,
+      ...two, hands: twoHands(), face: hammering ? towardStake(two) : twoFace(), hammering, swing, carrying,
+      bend: sharedBend,
     },
   ];
 
-  const stakeDown = (i) => (walk.hammer === i ? ease(walk.swing) : (units >= 5 && walk.hammered > i) || units >= 6 ? 1 : 0);
+  const stakeDown = (i) => (walk.hammer === i ? stakeDepth(walk.swing) : (units >= 5 && walk.hammered > i) || units >= 6 ? 1 : 0);
 
   return {
     boxOffset: { x: boxX, y: boxLift },

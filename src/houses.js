@@ -4,17 +4,17 @@ import { createGlow } from './effects.js';
 import { sandHeight } from './terrain.js';
 
 const HOUSES = [
-  { x: -86, z: 112, width: 13, depth: 9, floors: 2, siding: 0xd9c9a8, roof: 0x5c4a42, shutter: 0x2f5d73, turn: 0.1 },
-  { x: -62, z: 106, width: 11, depth: 8, floors: 1, siding: 0x9db8c4, roof: 0x4b4f55, shutter: 0xf2efe6, turn: -0.08 },
-  { x: -40, z: 111, width: 14, depth: 9, floors: 2, siding: 0xf0ead8, roof: 0x7a4a3a, shutter: 0x3f6b4f, turn: 0.05 },
-  { x: -17, z: 105, width: 12, depth: 8, floors: 2, siding: 0xe3b9a0, roof: 0x4b4f55, shutter: 0xf2efe6, turn: -0.12 },
-  { x: 6, z: 110, width: 13, depth: 9, floors: 1, siding: 0xb7c9a9, roof: 0x5c4a42, shutter: 0x6a4a35, turn: 0.09 },
-  { x: 29, z: 105, width: 14, depth: 9, floors: 2, siding: 0xf3e3b5, roof: 0x7a4a3a, shutter: 0x2f5d73, turn: -0.04 },
-  { x: 53, z: 111, width: 11, depth: 8, floors: 2, siding: 0xa9bcd6, roof: 0x4b4f55, shutter: 0xf2efe6, turn: 0.11 },
-  { x: 77, z: 106, width: 13, depth: 9, floors: 1, siding: 0xe6d3c4, roof: 0x5c4a42, shutter: 0x3f6b4f, turn: -0.07 },
+  { x: -86, z: 80.5, width: 13, depth: 9, floors: 2, siding: 0xd9c9a8, roof: 0x5c4a42, shutter: 0x2f5d73, turn: 0.1 },
+  { x: -62, z: 74.5, width: 11, depth: 8, floors: 1, siding: 0x9db8c4, roof: 0x4b4f55, shutter: 0xf2efe6, turn: -0.08 },
+  { x: -40, z: 79.5, width: 14, depth: 9, floors: 2, siding: 0xf0ead8, roof: 0x7a4a3a, shutter: 0x3f6b4f, turn: 0.05 },
+  { x: -17, z: 73.5, width: 12, depth: 8, floors: 2, siding: 0xe3b9a0, roof: 0x4b4f55, shutter: 0xf2efe6, turn: -0.12 },
+  { x: 6, z: 78.5, width: 13, depth: 9, floors: 1, siding: 0xb7c9a9, roof: 0x5c4a42, shutter: 0x6a4a35, turn: 0.09 },
+  { x: 29, z: 73.5, width: 14, depth: 9, floors: 2, siding: 0xf3e3b5, roof: 0x7a4a3a, shutter: 0x2f5d73, turn: -0.04 },
+  { x: 53, z: 79.5, width: 11, depth: 8, floors: 2, siding: 0xa9bcd6, roof: 0x4b4f55, shutter: 0xf2efe6, turn: 0.11 },
+  { x: 77, z: 74.5, width: 13, depth: 9, floors: 1, siding: 0xe6d3c4, roof: 0x5c4a42, shutter: 0x3f6b4f, turn: -0.07 },
 ];
 const LAMP_XS = [-72, -50, -28, -6, 17, 41, 65];
-const LAMP_Z = 98;
+const LAMP_Z = 66.5;
 
 const PILING_HEIGHT = 1.9;
 const FLOOR_HEIGHT = 2.9;

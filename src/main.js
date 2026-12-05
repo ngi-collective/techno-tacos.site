@@ -4,6 +4,7 @@ import { LOOK, OBSTACLES, PREDATORS, SPEEDS, SYSTEM, TIMING, WORLD, isHeadset, p
 import { createCreatures } from './creatures.js';
 import { createDayCycle } from './daycycle.js';
 import { createDecor } from './decor.js';
+import { createScenery } from './scenery.js';
 import { createFoam, createSand, createSandMaterial, createSky, createWater, skyDirection } from './environment.js';
 import { createBoard, createPicket, createSign, dimSigns } from './exhibit.js';
 import { boardLines, captionFor, createHud } from './hud.js';
@@ -59,7 +60,7 @@ scene.add(project.group);
 
 const signs = new THREE.Group();
 signs.add(
-  createSign({ x: -12, z: 39, faceY: 1.0, label: ['TECHNO TACOS', 'Turtle Tunnel', 'Laurel Park Elementary'], fontSize: 92, width: 5.6, height: 3.5 }),
+  createSign({ x: -11, z: 29, faceY: 1.0, label: ['TECHNO TACOS', 'Turtle Tunnel', 'Laurel Park Elementary'], fontSize: 92, width: 5.6, height: 3.5 }),
   createSign({ x: -15, z: 31, faceY: 1.15, imageUrl: 'team_data/diagrams.png', width: 7.2, height: 5.9 }),
   createSign({ x: -16, z: 21, faceY: 1.15, imageUrl: 'team_data/project/one_pager.png', width: 4.4, height: 5.7 }),
 );
@@ -70,9 +71,9 @@ const realSign = createPicket({ label: ['Real size', ...sizeLines], fontSize: 62
 const scoreboard = createBoard({ x: -13, z: 16, faceY: 1.0, fontSize: 52, width: 5, height: 3.1 });
 const thanks = createPicket({
   faceY: 1.97, fontSize: 44, width: 1.25, height: 0.8,
-  label: ['Thanks to', 'Poly by Google: turtle, seagull (CC-BY 3.0)', 'Quaternius: raccoon, people (CC0)', 'Poly Haven: sand (CC0)', 'NASA: moon'],
+  label: ['Thanks to', 'Poly by Google: turtle, seagull (CC-BY 3.0)', 'Quaternius: raccoon, people, plants (CC0)', 'Poly Haven: sand (CC0)', 'NASA: moon'],
 });
-thanks.position.set(-9, sandHeight(-9, 33), 33);
+thanks.position.set(-6, sandHeight(-6, 28), 28);
 
 const lightPicket = createPicket({ label: ['Guiding light color', 'not confirmed yet:', 'we asked', 'Turtle Beach Rehab'], fontSize: 76, width: 1.1, height: 0.7, faceY: 1.0 });
 tunnelSigns.add(lightPicket);
@@ -145,6 +146,7 @@ const view = { elapsed: 0, s: 1, sTarget: 1, tide: 0, tideTarget: 0, lid: 0, lid
 let sim = createSim({ count: quality.hatchlings, predators: PREDATORS, env: environmentFor(view.s, view.tide) });
 
 const models = await loadModels();
+scene.add(createScenery(models.beach, quality, SYSTEM.highTide));
 const creatures = createCreatures({
   models, hatchlingCount: quality.hatchlings, predatorStates: sim.predators, trackCount: quality.tracks, puffCount: quality.puffs,
 });

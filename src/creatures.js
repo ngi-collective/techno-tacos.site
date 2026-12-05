@@ -3,11 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { SYSTEM } from './config.js';
 import { createPuffs, createTracks } from './effects.js';
-import { eggSlot, strokePush } from './simulation.js';
+import { eggSlot, malletLift, strokePush } from './simulation.js';
 import { sandHeight, tunnelFloorHeight } from './terrain.js';
 
 const REAL_LENGTH = { crab: 0.14, raccoon: 0.6, bird: 0.45 };
-const SHIRTS = [0xe8741a, 0xd8b21c];
+// The hair texture is grey, made to be tinted, so each volunteer gets a hair color too.
+const CLOTHES = [{ shirt: 0xe8741a, shorts: 0x2f4a6b, hair: 0x4a2e1c }, { shirt: 0xd8b21c, shorts: 0x3b3b44, hair: 0x9a4a22 }];
 const dummy = new THREE.Object3D();
 const scratch = new THREE.Vector3();
 const scratchQuat = new THREE.Quaternion();
@@ -210,7 +211,7 @@ const attachToBone = (bone, prop, worldSize) => {
   bone.add(prop);
 };
 
-// Turns a bone so that the line to its child points along a world direction. Runs after the clip has posed the skeleton.
+// Turns a bone so that the line to its child points along a world direction. Runs after the clips have posed the skeleton.
 const aimBone = (bone, child, worldDirection, weight) => {
   bone.parent.getWorldQuaternion(scratchQuat);
   const wanted = worldDirection.clone().applyQuaternion(scratchQuat.clone().invert()).normalize();
@@ -221,53 +222,9 @@ const aimBone = (bone, child, worldDirection, weight) => {
   bone.updateMatrixWorld(true);
 };
 
-const createVolunteer = (gltf, shirt) => {
-  const model = cloneSkinned(gltf.scene);
-  model.traverse((node) => {
-    if (!node.isMesh) return;
-    node.castShadow = true;
-    node.frustumCulled = false;
-    if (node.material.name === 'Shirt') {
-      node.material = node.material.clone();
-      node.material.color.set(shirt);
-    }
-  });
-  const group = new THREE.Group().add(model);
-  const player = createClipPlayer(model, gltf.animations, 'Man_');
-  player.play('Idle');
-  player.mixer.update(0);
-  const height = heightOf(model).y;
-  const bone = (name) => model.getObjectByName(name);
-  const arms = {
-    left: { upper: bone('UpperArmL'), lower: bone('LowerArmL'), hand: bone('PalmL') },
-    right: { upper: bone('UpperArmR'), lower: bone('LowerArmR'), hand: bone('PalmR') },
-  };
-  const mallet = createMallet();
-  const bucket = createBucket();
-  bucket.scale.setScalar(0.5);
-  mallet.rotation.set(Math.PI / 2, 0, 0);
-  attachToBone(arms.right.hand, mallet, 0.3 * height);
-  const body = bone('Body');
-  const posedBones = [
-    arms.left.upper, arms.left.lower, arms.right.upper, arms.right.lower,
-    bone('Abdomen'), bone('Torso'), bone('UpperLegL'), bone('LowerLegL'), bone('UpperLegR'), bone('LowerLegR'),
-  ];
-  return {
-    group, model, player, arms, mallet, bucket, body, height, unit: 1 / height,
-    restPose: posedBones.map((posed) => ({ posed, rest: posed.quaternion.clone() })),
-    spine: { waist: bone('Abdomen'), chest: bone('Torso') },
-    legs: [
-      { upper: bone('UpperLegL'), lower: bone('LowerLegL') },
-      { upper: bone('UpperLegR'), lower: bone('LowerLegR') },
-    ],
-    bodyRest: body.position.clone(),
-    weights: { left: 0, right: 0 }, lastHands: { left: null, right: null }, previous: new THREE.Vector2(), facing: 0,
-  };
-};
-
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
-// Turns a bone around a world axis, on top of whatever the clip did.
+// Turns a bone around a world axis, on top of whatever the clips did.
 const turnBone = (bone, worldAxis, angle) => {
   bone.parent.getWorldQuaternion(scratchQuat);
   const localAxis = worldAxis.clone().applyQuaternion(scratchQuat.clone().invert()).normalize();
@@ -275,27 +232,145 @@ const turnBone = (bone, worldAxis, angle) => {
   bone.updateMatrixWorld(true);
 };
 
-const CROUCH_KNEE = 0.75;
-const LEAN_WAIST = 0.55;
-const LEAN_CHEST = 0.4;
+// Clips from Quaternius's Universal Animation Library (CC0). scripts/keep-clips.mjs trimmed the file to these.
+const CLIPS = { idle: 'Idle_Loop', walk: 'Walk_Loop', carry: 'Walk_Carry_Loop', crouch: 'Crouch_Idle_Loop', kneel: 'Fixing_Kneeling' };
+const KNEEL_SECONDS = 2; // How much of the kneel clip one hammer stop plays. It kneels by 0.7 s and works with its hands after that.
+const BLEND_RATE = 8; // How fast one clip hands over to the next, per second.
+const SHOULDER_LIFT = 1.3; // Radians the upper arm swings up at the top of a strike.
+const ELBOW_LIFT = 0.9;
 
-// Bends at the waist and knees. The feet are separate bones, so dropping the body keeps them on the sand.
-const poseBend = (volunteer, amount) => {
-  const { group, spine, legs, body, height } = volunteer;
-  const facing = new THREE.Vector3(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y));
-  const forwardTurn = new THREE.Vector3().crossVectors(WORLD_UP, facing);
-  const knee = CROUCH_KNEE * amount;
-  const drop = group.scale.x * height * 0.5 * (1 - Math.cos(knee)) * 1.15;
-  const origin = body.parent.getWorldPosition(new THREE.Vector3());
-  const lowered = body.parent.worldToLocal(origin.clone().add(new THREE.Vector3(0, -drop, 0)));
-  body.position.add(lowered);
-  body.updateMatrixWorld(true);
-  legs.forEach(({ upper, lower }) => {
-    turnBone(upper, forwardTurn, -knee);
-    turnBone(lower, forwardTurn, knee * 1.9);
+// Pure: how much of each clip a volunteer should show. Bending to lift something blends toward the crouch.
+const clipWeights = ({ hammering, moving, carrying, bend }) => {
+  if (hammering) return { idle: 0, walk: 0, carry: 0, crouch: 0, kneel: 1 };
+  const crouch = Math.min(1, Math.max(0, bend));
+  const stepping = moving ? 1 - crouch : 0;
+  return { idle: moving ? 0 : 1 - crouch, walk: carrying ? 0 : stepping, carry: carrying ? stepping : 0, crouch, kneel: 0 };
+};
+
+// The base characters wear only underwear, so the shader paints a T-shirt and shorts on the skin.
+// It decides from where each point sits in the T-pose the model was made in, using bone positions as landmarks.
+const dressSkin = (material, { waist, neck, sleeve, hem }, { shirt, shorts }) => {
+  const uniforms = {
+    uWaist: { value: waist }, uNeck: { value: neck }, uSleeve: { value: sleeve }, uHem: { value: hem },
+    uShirt: { value: new THREE.Color(shirt) }, uShorts: { value: new THREE.Color(shorts) },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vBind;
+        uniform float uWaist, uNeck, uSleeve, uHem;
+        uniform vec3 uShirt, uShorts;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float across = abs(vBind.x);
+        float neckline = uNeck + 1.5 * max(0.0, across - 0.06);
+        float shirtMask = step(uWaist - 0.04, vBind.y) * step(vBind.y, neckline) * step(across, uSleeve);
+        float shortsMask = step(uHem, vBind.y) * step(vBind.y, uWaist) * step(across, 0.3);
+        float clothMask = max(shirtMask, shortsMask);
+        diffuseColor.rgb = mix(diffuseColor.rgb, shirtMask > 0.5 ? uShirt : uShorts, clothMask);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, clothMask);')
+      .replace('#include <normal_fragment_maps>', 'vec3 clothBaseNormal = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, clothBaseNormal, clothMask * 0.8));');
+  };
+  material.customProgramCacheKey = () => 'dressed-skin';
+  return material;
+};
+
+// Pure apart from reading the bones: clothing edges, measured on the model before any clip moves it.
+const clothingLines = (model) => {
+  model.updateMatrixWorld(true);
+  const at = (name) => model.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+  const [pelvis, neck, upperArm, lowerArm, calf, thigh] = ['pelvis', 'neck_01', 'upperarm_l', 'lowerarm_l', 'calf_l', 'thigh_l'].map(at);
+  return {
+    waist: pelvis.y + 0.09,
+    neck: neck.y - 0.07,
+    sleeve: upperArm.x + (lowerArm.x - upperArm.x) * 0.45,
+    hem: calf.y + (thigh.y - calf.y) * 0.3,
+  };
+};
+
+// Hair is a separate model on the same skeleton, so it is bound to the body's bones by name.
+const attachHair = (model, hairScene) => {
+  const hair = cloneSkinned(hairScene);
+  const meshes = [];
+  hair.traverse((node) => { if (node.isSkinnedMesh) meshes.push(node); });
+  const body = [];
+  model.traverse((node) => { if (node.isSkinnedMesh) body.push(node); });
+  meshes.forEach((mesh) => {
+    const bones = mesh.skeleton.bones.map((b) => model.getObjectByName(b.name));
+    body[0].parent.add(mesh);
+    mesh.bind(new THREE.Skeleton(bones, mesh.skeleton.boneInverses), mesh.bindMatrix);
   });
-  turnBone(spine.waist, forwardTurn, LEAN_WAIST * amount);
-  turnBone(spine.chest, forwardTurn, LEAN_CHEST * amount);
+};
+
+const MODEL_HEIGHT = 1.81; // The male base character, in metres. Both share this scale, so the female model stays a little shorter.
+
+const createVolunteer = ({ body, hair }, clips, clothes) => {
+  const model = cloneSkinned(body.scene);
+  const lines = clothingLines(model);
+  attachHair(model, hair.scene);
+  model.traverse((node) => {
+    if (!node.isMesh) return;
+    node.castShadow = true;
+    node.frustumCulled = false;
+    if (node.material.name.startsWith('MI_Superhero')) node.material = dressSkin(node.material.clone(), lines, clothes);
+    if (node.material.name.startsWith('MI_Hair')) {
+      node.material = node.material.clone();
+      node.material.color.set(clothes.hair);
+    }
+  });
+  const group = new THREE.Group().add(model);
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = Object.fromEntries(Object.entries(CLIPS).map(([key, name]) => {
+    const action = mixer.clipAction(clips.find((clip) => clip.name === name));
+    action.setEffectiveWeight(key === 'idle' ? 1 : 0).play();
+    return [key, action];
+  }));
+  actions.kneel.paused = true; // The hammer stop sets its time directly, so it stays in step at any speed.
+  mixer.update(0);
+  const height = MODEL_HEIGHT;
+  const bone = (name) => model.getObjectByName(name);
+  const arms = {
+    left: { upper: bone('upperarm_l'), lower: bone('lowerarm_l'), hand: bone('hand_l') },
+    right: { upper: bone('upperarm_r'), lower: bone('lowerarm_r'), hand: bone('hand_r') },
+  };
+  const mallet = createMallet();
+  const bucket = createBucket();
+  bucket.scale.setScalar(0.5);
+  // In the hand bone, the fingers point along +y and the thumb side is +z. The handle runs out of the thumb side, gripped near its end.
+  mallet.rotation.set(Math.PI / 2, 0, 0);
+  mallet.position.set(0, 0.08, -0.12);
+  attachToBone(arms.right.hand, mallet, 0.3 * height);
+  return {
+    group, model, mixer, actions, arms, mallet, bucket, height, unit: 1 / height,
+    weights: { left: 0, right: 0 }, clipWeight: { idle: 1, walk: 0, carry: 0, crouch: 0, kneel: 0 },
+    lastHands: { left: null, right: null }, previous: new THREE.Vector2(), facing: 0,
+  };
+};
+
+// Blends the clips toward the wanted weights, then moves the clock of each one.
+const playClips = (volunteer, wanted, { walkRate, swing, dt }) => {
+  const { actions, clipWeight } = volunteer;
+  const step = Math.min(1, BLEND_RATE * dt);
+  Object.keys(CLIPS).forEach((key) => {
+    clipWeight[key] += (wanted[key] - clipWeight[key]) * step;
+    actions[key].setEffectiveWeight(clipWeight[key]);
+  });
+  actions.walk.timeScale = walkRate;
+  actions.carry.timeScale = walkRate;
+  if (wanted.kneel > 0) actions.kneel.time = swing * KNEEL_SECONDS;
+  volunteer.mixer.update(dt);
+};
+
+// The strike sits on top of the kneel clip: the arm lifts the mallet slowly, then brings it down fast.
+const poseStrike = (volunteer, lift) => {
+  const { group, arms } = volunteer;
+  const facing = new THREE.Vector3(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y));
+  const sideways = new THREE.Vector3().crossVectors(WORLD_UP, facing);
+  turnBone(arms.right.upper, sideways, -SHOULDER_LIFT * lift);
+  turnBone(arms.right.lower, sideways, -ELBOW_LIFT * lift);
 };
 
 const HAND_SPEED = 5;
@@ -344,7 +419,7 @@ export const createCreatures = ({ models, hatchlingCount, predatorStates, trackC
     return [p.id, built];
   }));
 
-  const volunteers = SHIRTS.map((shirt) => createVolunteer(models.person, shirt));
+  const volunteers = models.volunteers.map((look, i) => createVolunteer(look, models.volunteerClips, CLOTHES[i]));
   group.add(...volunteers.flatMap((v) => [v.group, v.bucket]));
 
   const strokeSeen = new Map();
@@ -450,7 +525,7 @@ export const createCreatures = ({ models, hatchlingCount, predatorStates, trackC
   };
 
   const updateVolunteer = (volunteer, state, ctx) => {
-    const { group: model, player, previous, mallet, bucket, body, bodyRest } = volunteer;
+    const { group: model, previous, mallet, bucket } = volunteer;
     model.visible = ctx.showVolunteers;
     bucket.visible = ctx.showVolunteers && ctx.tools && volunteer === volunteers[0];
     if (!ctx.showVolunteers) return;
@@ -466,19 +541,14 @@ export const createCreatures = ({ models, hatchlingCount, predatorStates, trackC
     model.position.set(state.x, sandHeight(state.x, state.z), state.z);
     model.rotation.y = volunteer.facing;
     const speed = ctx.dt > 0 ? moved / ctx.dt : 0;
+    const moving = state.walking && speed > 0.02;
     // Walking backward plays the walk clip in reverse, as when carrying furniture.
     const forward = walking ? (dx * Math.sin(volunteer.facing) + dz * Math.cos(volunteer.facing)) / moved : 1;
-    if (state.hammering) player.play('SwordSlash', 2.2);
-    else if (state.walking && speed > 0.02) player.play('Walk', (forward < -0.2 ? -1 : 1) * Math.max(0.5, Math.min(1.8, speed / (ctx.s * 0.8))));
-    else player.play('Idle');
-    // Bones the clip does not move would keep last frame's bend, so everything starts from rest.
-    volunteer.restPose.forEach(({ posed, rest }) => posed.quaternion.copy(rest));
-    body.position.copy(bodyRest);
-    player.mixer.update(ctx.dt);
+    const walkRate = (forward < -0.2 ? -1 : 1) * Math.max(0.5, Math.min(1.8, speed / (ctx.s * 1.1)));
+    playClips(volunteer, clipWeights({ hammering: state.hammering, moving, carrying: state.carrying, bend: state.bend }), { walkRate, swing: state.swing ?? 0, dt: ctx.dt });
     model.updateMatrixWorld(true);
     mallet.visible = ctx.tools;
-    if (state.bend > 0.001) poseBend(volunteer, Math.min(1, state.bend));
-    model.updateMatrixWorld(true);
+    if (state.hammering) poseStrike(volunteer, malletLift(state.swing));
     poseArms(volunteer, state, ctx);
     if (bucket.visible) {
       volunteer.arms.left.hand.getWorldPosition(scratch);

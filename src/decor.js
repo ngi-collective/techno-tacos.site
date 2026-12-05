@@ -70,7 +70,7 @@ const createGrass = (count) => {
   const geometry = mergeGeometries([0, 1.1, 2.3, 3.4, 4.6, 5.5].map((angle, i) => blade(angle, 0.22 + (i % 3) * 0.1, 0.65 + (i % 2) * 0.3)));
   return instances(geometry, new THREE.MeshStandardMaterial({ roughness: 0.85 }), count, (i, node, color) => {
     const x = (random() - 0.5) * 300;
-    const z = shoreZ(x) + 62 + random() * 90;
+    const z = shoreZ(x) + 30.5 + random() * 90;
     node.position.set(x, sandHeight(x, z) - 0.02, z);
     node.rotation.set(0, random() * 6.28, 0);
     node.scale.setScalar(0.7 + random() * 1.1);

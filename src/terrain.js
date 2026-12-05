@@ -11,13 +11,13 @@ const duneRidge = (x, fromShore) => {
   const wander = 5 * Math.sin(x / 47) + 2 * Math.sin(x / 17 + 2);
   const along = fromShore - wander;
   const height = 5 + 1 * Math.sin(x / 31) + 0.6 * Math.sin(x / 13 + 1);
-  return height * smoothstep(60, 80, along) * (1 - smoothstep(84, 100, along));
+  return height * smoothstep(28.5, 48.5, along) * (1 - smoothstep(52.5, 68.5, along));
 };
 
 export const sandHeight = (x, z) => {
   const fromShore = z - shoreZ(x);
   const slope = fromShore < 0 ? fromShore * 0.1 : 2.6 * smoothstep(0, 18, fromShore) + Math.max(0, fromShore - 18) * 0.05;
-  const dunes = smoothstep(115, 200, fromShore) * (7 + 3 * Math.sin(x / 37) * Math.cos(z / 29));
+  const dunes = smoothstep(83.5, 168.5, fromShore) * (7 + 3 * Math.sin(x / 37) * Math.cos(z / 29));
   // The sand is smooth along the tunnel's path, so the tunnel never pokes through a ripple.
   const ripples = smoothstep(4, 20, fromShore) * smoothstep(8, 14, Math.abs(x)) * 0.07 * Math.sin(x / 3.1 + z / 4.3);
   const sidesDrop = Math.max(0, Math.abs(x) - 380) * 0.09;
@@ -49,5 +49,5 @@ export const tunnelBend = (z, { frontZ, length, s }) => {
 
 export const clampToBeach = ({ x, z }) => {
   const clampedX = Math.min(360, Math.max(-360, x));
-  return { x: clampedX, z: Math.min(190, Math.max(shoreZ(clampedX) - 1, z)) };
+  return { x: clampedX, z: Math.min(165, Math.max(shoreZ(clampedX) - 1, z)) };
 };
